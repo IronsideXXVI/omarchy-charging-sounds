@@ -4,7 +4,7 @@
   "name": "Charging Sounds",
   "version": "1.0.0",
   "author": "IronsideXXVI",
-  "description": "Plays a constant-loudness Volt Intake sound effect when plugging in a charger or MagSafe",
+  "description": "Plays a synced, theme-colored screen-edge animation and constant-loudness sound effect when plugging in a charger",
   "kinds": [
     "service"
   ],

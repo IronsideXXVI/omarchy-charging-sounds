@@ -1,24 +1,25 @@
 # Omarchy Charging Sounds
 
-An Omarchy shell `service` plugin (`ironsidexxvi.charging-sounds`) that plays **Volt Intake** at a constant perceived loudness whenever AC power (MagSafe or USB-C) is plugged in.
+A lightweight [Omarchy](https://omarchy.org) shell `service` plugin (`ironsidexxvi.charging-sounds`) that plays **Volt Intake** — a custom-synthesized electric power-on sound effect — synced with a **theme-colored left/right screen-edge animation** whenever you plug in your laptop charger (USB-C, MagSafe, or AC).
+
+Works out of the box on any Omarchy laptop (x86 and Apple Silicon), leaves your status bar untouched, and persists cleanly across Omarchy updates.
 
 ## Features
 
-- **Native Omarchy `service` plugin** — runs inside `omarchy-shell` via `Quickshell.Services.UPower`, with zero bar clutter, zero polling, and full persistence across Omarchy updates.
-- **Synced themed screen-edge animation** — fullscreen click-through `OverlayWindow` (`mask: Region {}`) that emits layered voltage rails, an inward shockwave, and tapered horizontal light filaments from both the left and right edges of the screen in sync with Volt Intake (`1.25s`). Automatically follows your active Omarchy theme's window-outline color (`Commons.Color.accent`) and respects `omarchy toggle animations`.
-- **Constant loudness (1%–100%)** — reads the MacBook Pro J604 convolver's real `ell:volume` dB curve (`-37.2 dB` to `0.0 dB`) from PipeWire and compensates the stream gain so charging always sounds like **15% gain at 50% speaker volume** (`-35.08 dB` total) whether speakers are at 5% or 100%.
-- **Respects Mute & 0%** — stays completely silent when muted or set to `0%`.
-- **Debounce & reload safe** — tracks power state in `PersistentProperties` so plugin reloads never re-fire, and debounces USB-C PD renegotiation spikes (1.5s).
+- **Synced themed screen-edge animation** — Fullscreen, 100% click-through (`mask: Region {}`, `WlrKeyboardFocus.None`) GPU-accelerated edge glow, razor voltage rails, inward shockwave, and tapered horizontal light filaments synced to the 1.25s sound. Automatically matches your active Omarchy theme's window-outline color (`Commons.Color.accent`) live and respects `omarchy toggle animations`.
+- **Custom 90s-hacker / cyberdeck sound (`Volt Intake`)** — Synthesized from scratch in pure Python (48 kHz 16-bit stereo): a taut rising electric inhale snapping into a crisp solid-state relay lock and warm settled hum.
+- **Consistent loudness & respects Mute** — Dynamically compensates for your current PipeWire volume so charging stays at a comfortable, consistent level (including automatic `ell:volume` compensation for Apple Silicon Asahi/Aurora speaker DSP sinks) while staying completely silent when muted or at `0%`.
+- **Zero polling, zero bar clutter** — Runs natively inside `omarchy-shell` on `Quickshell.Services.UPower` signals, with `PersistentProperties` reload safety and a 1.5s USB-C PD debounce.
 
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/IronsideXXVI/omarchy-charging-sounds.git --enable --yes
+omarchy plugin add https://github.com/IronsideXXVI/omarchy-charging-sounds.git --enable
 ```
 
-## Test
+## Test Immediately
 
-Trigger the live shell service over IPC:
+You don't even have to unplug your charger to preview it:
 
 ```bash
 omarchy-shell charging-sounds test        # sound + edge animation together
@@ -26,24 +27,34 @@ omarchy-shell charging-sounds testVisual  # edge animation only
 omarchy-shell charging-sounds testSound   # sound only
 ```
 
-Inspect calculated gain without playing audio:
+## Manage
 
 ```bash
-python3 bin/play-charger-sound.py --dry-run
-python3 bin/play-charger-sound.py --sim-table
+omarchy plugin update ironsidexxvi.charging-sounds
+omarchy plugin disable ironsidexxvi.charging-sounds
+omarchy plugin remove ironsidexxvi.charging-sounds
 ```
 
-Run tests & manifest validation:
+## Customize
+
+- **Swap the sound:** Replace `assets/volt-intake.wav` with any 16-bit stereo WAV, or tweak and regenerate it via:
+  ```bash
+  python3 tools/generate-volt-intake.py
+  ```
+- **Check loudness math without playing audio:**
+  ```bash
+  python3 bin/play-charger-sound.py --dry-run
+  python3 bin/play-charger-sound.py --sim-table
+  ```
+- **Adjust target loudness** (optional): Set `OMARCHY_CHARGING_SOUND_GAIN` (default `0.15`, valid range `0.01`–`1.0`).
+
+## Development & Tests
 
 ```bash
-python3 -m unittest discover -s tests -v
 omarchy plugin validate .
+python3 -m unittest discover -s tests -v
 ```
 
-## Regenerating the Sound
+## License
 
-`assets/volt-intake.wav` is synthesized from scratch (pure Python stdlib, 48 kHz 16-bit stereo):
-
-```bash
-python3 tools/generate-volt-intake.py
-```
+MIT — see [LICENSE](LICENSE).

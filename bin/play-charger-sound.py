@@ -1,26 +1,20 @@
 #!/usr/bin/env python3
 """
 Play the Omarchy charger sound at a constant perceived loudness regardless of
-system volume (1%..100%), while staying completely silent when muted or at 0%.
+system volume, while staying completely silent when muted or at 0%.
 
-How Apple Silicon J604 speaker volume works (/usr/share/asahi-audio/j604/graph.json):
-  The MacBook Pro J604 PipeWire filter-chain sink (`audio_effect.j604-convolver`)
-  keeps `softVolumes = 1.0` and maps the volume slider S (0.0..1.0) linearly in dB
-  from -37.2 dB to 0.0 dB via the LSP equal-loudness plugin (`ell:volume` / `elr:volume`):
-      sink_db = -37.2 * (1.0 - S)
+Works on any Omarchy Linux system with PipeWire + WirePlumber:
+  - Standard PipeWire sinks (x86 laptops, headphones, Bluetooth, USB DACs):
+    Compensates the standard cubic PipeWire volume curve (S^3) and caps stream
+    gain <= 1.0 so hardware DACs never clip.
+  - Apple Silicon Asahi/Aurora speaker convolver sinks (`*-convolver`):
+    Reads the live LSP loudness compensator `ell:volume` dB value directly from
+    PipeWire (`pw-dump`), keeping loudness identical from 1% to 100%.
 
-Calibration:
+Default calibration:
   Reference = volt-intake.wav at 15% (-16.478 dB) while speakers are at 50%
-              (ell:volume = -18.60 dB):
-      TARGET_TOTAL_DB = -18.60 + (-16.478) = -35.078 dB
-
-  So at any speaker volume S in (0, 1]:
-      stream_db   = TARGET_TOTAL_DB - sink_db
-      stream_gain = 10 ** (stream_db / 20)
-
-  Even at 1% speaker volume (sink_db = -36.83 dB), stream_gain is only +1.75 dB
-  (1.22x), keeping the signal cleanly below 0 dBFS (~ -2.0 dBFS peak) with zero
-  clipping and identical perceived loudness from 1% to 100%.
+              (-18.60 dB on Apple Silicon convolver -> -35.08 dB total).
+  Override reference gain with `OMARCHY_CHARGING_SOUND_GAIN` (e.g. `0.25`).
 """
 
 from __future__ import annotations
@@ -29,18 +23,34 @@ import argparse
 import array
 import json
 import math
+import os
 import re
+import shutil
 import subprocess
 import sys
 import wave
 from pathlib import Path
 
-# Reference: 50% J604 speakers (-18.60 dB) + 15% master gain (-16.478 dB)
 REF_SINK_DB_AT_50 = -18.60
-REF_FILE_GAIN_AT_50 = 0.15
-TARGET_TOTAL_DB = REF_SINK_DB_AT_50 + 20.0 * math.log10(REF_FILE_GAIN_AT_50)  # -35.078 dB
-J604_MIN_DB = -37.2
+DEFAULT_REF_FILE_GAIN = 0.15
+ASAHI_FALLBACK_MIN_DB = -37.2
 DEFAULT_SOUND = Path(__file__).resolve().parent.parent / "assets" / "volt-intake.wav"
+
+
+def target_total_db() -> float:
+    raw = os.environ.get("OMARCHY_CHARGING_SOUND_GAIN", "").strip()
+    gain = DEFAULT_REF_FILE_GAIN
+    if raw:
+        try:
+            parsed = float(raw)
+            if 0.01 <= parsed <= 1.0:
+                gain = parsed
+        except ValueError:
+            pass
+    return REF_SINK_DB_AT_50 + 20.0 * math.log10(gain)
+
+
+TARGET_TOTAL_DB = REF_SINK_DB_AT_50 + 20.0 * math.log10(DEFAULT_REF_FILE_GAIN)  # -35.078 dB
 
 
 def get_sink_info() -> dict:
@@ -99,39 +109,49 @@ def compute_stream_gain(
     muted: bool,
     *,
     ell_db: float | None = None,
-    is_j604_convolver: bool = True,
+    is_asahi_convolver: bool = False,
+    target_db: float | None = None,
 ) -> tuple[float, float]:
     """Return (linear_stream_gain, effective_sink_db)."""
     if muted or vol <= 0.0005:
         return 0.0, float("-inf")
 
+    t_db = target_total_db() if target_db is None else target_db
+
     if ell_db is not None:
         sink_db = ell_db
-        stream_db = TARGET_TOTAL_DB - sink_db
+        stream_db = t_db - sink_db
         gain = 10.0 ** (stream_db / 20.0)
-        # Safety ceiling: never exceed +3 dB (keeps peak safely under 0 dBFS)
+        # Safety ceiling: keep peak cleanly below 0 dBFS
         return min(gain, 1.42), sink_db
 
-    if is_j604_convolver:
-        sink_db = J604_MIN_DB * (1.0 - max(0.0, min(1.0, vol)))
-        stream_db = TARGET_TOTAL_DB - sink_db
+    if is_asahi_convolver:
+        sink_db = ASAHI_FALLBACK_MIN_DB * (1.0 - max(0.0, min(1.0, vol)))
+        stream_db = t_db - sink_db
         gain = 10.0 ** (stream_db / 20.0)
         return min(gain, 1.42), sink_db
 
-    # Standard PipeWire sink (e.g. headphones / Bluetooth / USB DAC):
+    # Standard PipeWire sink (x86 laptops, headphones, Bluetooth, USB DACs):
     # Cubic volume S^3 -> linear gain S^3. Cap stream gain <= 1.0 to avoid DAC clipping.
     sink_lin = max(vol ** 3, 1e-6)
     sink_db = 20.0 * math.log10(sink_lin)
-    target_lin = 10.0 ** (TARGET_TOTAL_DB / 20.0)
+    target_lin = 10.0 ** (t_db / 20.0)
     gain = min(target_lin / sink_lin, 1.0)
     return gain, sink_db
 
 
 def play_sound(sound_path: Path, dry_run: bool = False) -> int:
-    info = get_sink_info()
+    if not shutil.which("wpctl") or not shutil.which("pw-play"):
+        return 0
+
+    try:
+        info = get_sink_info()
+    except Exception:
+        return 0
+
     vol = info["vol"]
     muted = info["muted"]
-    is_j604 = "j604-convolver" in info["node_name"]
+    is_convolver = "convolver" in info["node_name"]
 
     if muted or vol <= 0.0005:
         if dry_run:
@@ -139,7 +159,7 @@ def play_sound(sound_path: Path, dry_run: bool = False) -> int:
         return 0
 
     gain, sink_db = compute_stream_gain(
-        vol, muted, ell_db=info["ell_db"], is_j604_convolver=is_j604
+        vol, muted, ell_db=info["ell_db"], is_asahi_convolver=is_convolver
     )
 
     if dry_run:
@@ -198,7 +218,7 @@ def main() -> None:
     if args.sim_table:
         for pct in (0, 1, 5, 10, 15, 25, 50, 75, 100):
             v = pct / 100.0
-            g, sdb = compute_stream_gain(v, False, is_j604_convolver=True)
+            g, sdb = compute_stream_gain(v, False, is_asahi_convolver=True)
             if g == 0.0:
                 print(f"slider={pct:3d}%  -> SILENT")
             else:
