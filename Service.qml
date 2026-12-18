@@ -6,7 +6,8 @@ import qs.Commons
 import "Model.js" as ChargingModel
 
 // Background Omarchy shell service plugin: plays Volt Intake at a constant
-// perceived loudness whenever AC power (MagSafe or USB-C) is plugged in.
+// perceived loudness AND fires a synced, theme-colored left/right screen-edge
+// animation whenever AC power (MagSafe or USB-C) is plugged in.
 // Uses Quickshell's native UPower signal — zero polling, zero idle wakeups,
 // and survives all Omarchy system updates cleanly.
 Item {
@@ -28,13 +29,23 @@ Item {
     property double lastPlayedMs: 0
   }
 
-  function playChargerSound() {
-    if (playProcess.running) {
-      return
-    }
+  function triggerChargeFeedback(withSound, withVisual) {
     persisted.lastPlayedMs = Date.now()
-    playProcess.command = ["python3", root.playerPath, root.soundPath]
-    playProcess.running = true
+    if (withVisual) {
+      edgeOverlay.trigger()
+    }
+    if (withSound && !playProcess.running) {
+      playProcess.command = ["python3", root.playerPath, root.soundPath]
+      playProcess.running = true
+    }
+  }
+
+  function playChargerSound() {
+    triggerChargeFeedback(true, true)
+  }
+
+  ChargeEdgeOverlay {
+    id: edgeOverlay
   }
 
   Process {
@@ -55,7 +66,7 @@ Item {
             Date.now(),
             persisted.lastPlayedMs,
             root.cooldownMs)) {
-        root.playChargerSound()
+        root.triggerChargeFeedback(true, true)
       }
     }
   }
@@ -64,7 +75,15 @@ Item {
     target: "charging-sounds"
 
     function test(): void {
-      root.playChargerSound()
+      root.triggerChargeFeedback(true, true)
+    }
+
+    function testVisual(): void {
+      root.triggerChargeFeedback(false, true)
+    }
+
+    function testSound(): void {
+      root.triggerChargeFeedback(true, false)
     }
   }
 
