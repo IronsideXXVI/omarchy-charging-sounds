@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "ironsidexxvi.charging-sounds",
+  "name": "Charging Sounds",
+  "version": "1.0.0",
+  "author": "IronsideXXVI",
+  "description": "Plays a constant-loudness Volt Intake sound effect when plugging in a charger or MagSafe",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}
