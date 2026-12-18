@@ -29,10 +29,10 @@ Item {
     property double lastPlayedMs: 0
   }
 
-  function triggerChargeFeedback(withSound, withVisual) {
+  function triggerChargeFeedback(withSound, withVisual, styleName) {
     persisted.lastPlayedMs = Date.now()
     if (withVisual) {
-      edgeOverlay.trigger()
+      edgeOverlay.trigger(styleName || "")
     }
     if (withSound && !playProcess.running) {
       playProcess.command = ["python3", root.playerPath, root.soundPath]
@@ -41,7 +41,7 @@ Item {
   }
 
   function playChargerSound() {
-    triggerChargeFeedback(true, true)
+    triggerChargeFeedback(true, true, "")
   }
 
   ChargeEdgeOverlay {
@@ -75,15 +75,19 @@ Item {
     target: "charging-sounds"
 
     function test(): void {
-      root.triggerChargeFeedback(true, true)
+      root.triggerChargeFeedback(true, true, "")
+    }
+
+    function preview(style: string): void {
+      root.triggerChargeFeedback(true, true, style)
     }
 
     function testVisual(): void {
-      root.triggerChargeFeedback(false, true)
+      root.triggerChargeFeedback(false, true, "")
     }
 
     function testSound(): void {
-      root.triggerChargeFeedback(true, false)
+      root.triggerChargeFeedback(true, false, "")
     }
   }
 
