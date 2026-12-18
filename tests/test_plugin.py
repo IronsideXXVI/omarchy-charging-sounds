@@ -54,20 +54,20 @@ class TestChargingSoundsPlugin(unittest.TestCase):
         self.assertLessEqual(max(abs(x) for x in samples[-480:]), 16)
         self.assertLess(max(abs(x) for x in samples), 32000)
 
-    def test_constant_loudness_math_j604(self) -> None:
+    def test_constant_loudness_math_asahi_convolver(self) -> None:
         mod = load_player_module()
         # Muted or 0% -> silent
-        self.assertEqual(mod.compute_stream_gain(0.50, True, is_j604_convolver=True)[0], 0.0)
-        self.assertEqual(mod.compute_stream_gain(0.00, False, is_j604_convolver=True)[0], 0.0)
+        self.assertEqual(mod.compute_stream_gain(0.50, True, is_asahi_convolver=True)[0], 0.0)
+        self.assertEqual(mod.compute_stream_gain(0.00, False, is_asahi_convolver=True)[0], 0.0)
 
         # 50% speaker volume -> exact 0.15 reference gain
-        g50, db50 = mod.compute_stream_gain(0.50, False, is_j604_convolver=True)
+        g50, db50 = mod.compute_stream_gain(0.50, False, is_asahi_convolver=True)
         self.assertAlmostEqual(g50, 0.15, places=4)
         self.assertAlmostEqual(db50, -18.60, places=2)
 
         # Constant total dB across 1%..100%
         for pct in (1, 5, 10, 15, 25, 50, 75, 100):
-            g, sdb = mod.compute_stream_gain(pct / 100.0, False, is_j604_convolver=True)
+            g, sdb = mod.compute_stream_gain(pct / 100.0, False, is_asahi_convolver=True)
             total_db = sdb + 20.0 * math.log10(g)
             self.assertAlmostEqual(total_db, mod.TARGET_TOTAL_DB, places=2)
             # Peak never clips 0 dBFS (master peak is ~0.646)
@@ -75,9 +75,9 @@ class TestChargingSoundsPlugin(unittest.TestCase):
 
     def test_standard_sink_capped_safely(self) -> None:
         mod = load_player_module()
-        g_low, _ = mod.compute_stream_gain(0.05, False, ell_db=None, is_j604_convolver=False)
+        g_low, _ = mod.compute_stream_gain(0.05, False, ell_db=None, is_asahi_convolver=False)
         self.assertLessEqual(g_low, 1.0)
-        g_hi, _ = mod.compute_stream_gain(1.00, False, ell_db=None, is_j604_convolver=False)
+        g_hi, _ = mod.compute_stream_gain(1.00, False, ell_db=None, is_asahi_convolver=False)
         self.assertAlmostEqual(20.0 * math.log10(g_hi), mod.TARGET_TOTAL_DB, places=2)
 
     def test_model_js_transitions(self) -> None:
