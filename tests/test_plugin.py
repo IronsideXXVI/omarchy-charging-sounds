@@ -93,9 +93,33 @@ assert.strictEqual(shouldPlayOnBatteryChange(true, true, 5000, 0, 1500), false);
 assert.strictEqual(shouldPlayOnBatteryChange(true, false, 5500, 5000, 1500), false);
 assert.strictEqual(shouldPlayOnBatteryChange(true, false, 6600, 5000, 1500), true);
 assert.strictEqual(fileUrlToPath("file:///home/user/my%20plugin/a.py"), "/home/user/my plugin/a.py");
+
+const fils = edgeFilaments();
+assert.strictEqual(fils.length, 7);
+// Symmetric top-to-bottom diamond taper peaking at center (0.50)
+assert.strictEqual(fils[3].yFrac, 0.50);
+assert.strictEqual(fils[3].reachScale, 1.0);
+for (let i = 0; i < fils.length; i++) {
+  const mirror = fils[fils.length - 1 - i];
+  assert.ok(Math.abs((fils[i].yFrac + mirror.yFrac) - 1.0) < 1e-9);
+  assert.strictEqual(fils[i].reachScale, mirror.reachScale);
+}
+assert.strictEqual(filamentProgress(0.0, 0.1), 0);
+assert.strictEqual(filamentProgress(0.1, 0.1), 0);
+assert.ok(filamentProgress(0.5, 0.1) > 0.5);
+assert.strictEqual(filamentProgress(1.0, 0.22), 1.0);
 """
         res = subprocess.run(["node", "-e", script], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, msg=res.stdout + res.stderr)
+
+    def test_edge_overlay_safety_and_theming(self) -> None:
+        qml = (ROOT / "ChargeEdgeOverlay.qml").read_text()
+        self.assertIn("OverlayWindow", qml)
+        self.assertIn("mask: Region {}", qml)
+        self.assertIn("WlrKeyboardFocus.None", qml)
+        self.assertIn("Commons.Color.accent", qml)
+        self.assertIn("Style.duration(", qml)
+        self.assertIn('WlrLayershell.namespace: "omarchy-charging-edge"', qml)
 
 
 if __name__ == "__main__":
